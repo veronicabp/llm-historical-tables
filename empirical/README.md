@@ -20,7 +20,7 @@ ssc install estout
 do empirical/main.do tables
 ```
 
-This target uses `data/empirics/output/autospopall_wide_r1.dta` and `data/empirics/input/tx_correction.csv`. It writes `newemp_1a.tex`, `newemp_1b.tex`, and the Texas sensitivity result `newemp_1a_tx.tex` to the Overleaf `Tables` folder. The manuscript's `Tables/newemp_1.tex` combines the two baseline panels.
+This target uses `data/empirics/output/autospopall_wide_r1.dta` and `data/empirics/input/tx_correction.csv`. It writes `newemp_1a.tex`, `newemp_1b.tex`, and the Texas sensitivity result `newemp_1a_tx.tex` to the Overleaf `Tables` folder. The manuscript's `Tables/newemp_1.tex` combines the persistence estimates in Panel A1, the Texas sensitivity in Panel A2, and the population estimates in Panel B.
 
 Use `do empirical/main.do all` to run the figure and the regression tables in one call. To point Stata at a different copy of the data tree, pass the path to `LLM-data` after the target.
 
