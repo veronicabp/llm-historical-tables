@@ -414,7 +414,7 @@ def render_alignment_table(df, main_path, data_folder):
         r"\multicolumn{4}{l}{\textbf{A. Coincidence with State Totals}} \\",
     ]
     for label, row in [("Gold Standard", gold_row), ("LLM Data", llm_row)]:
-        headers = [format_table_value(value) for value in row[:2]]
+        headers = [format_table_value(value, decimals=0) for value in row[:2]]
         rates = [format_table_value(value) + r"\%" for value in row[2:]]
         lines.append(r"\quad " + label + " & " + " & ".join(headers + rates) + r" \\")
 
