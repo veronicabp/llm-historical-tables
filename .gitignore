@@ -3,7 +3,6 @@ data/*
 
 # Overleaf
 overleaf/*
-!overleaf/.gitkeep
 # R Stuff
 .Rproj.user
 .Rhistory
