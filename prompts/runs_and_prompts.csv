@@ -1,0 +1,1077 @@
+﻿Code,Model-Class,Model,Main Prompt,County-Sort Prompt,Year-Sort Prompt,Prompt Columns,Prompt Counties
+gemini4,gemini,gemini-3.1-pro-preview,"You are extracting historical statistical tables from scanned images for academic research.
+
+Your task is to find and extract ONLY tables that report county-level or city-level vehicle registration data from {state}.
+
+Attached is {page_count} from a historical document from {state}.
+
+Return JSON matching the provided schema exactly.
+
+{format_instructions}
+
+Wrapped-table rule:
+Some tables are wrapped to save space by repeating the same block of columns side-by-side, for example:
+""County | Vehicles | County | Vehicles""
+If this occurs, unwrap the table:
+- treat each repeated block as the same schema
+- append the rows from later blocks underneath the first block
+- produce one long table with one set of column_names
+- do not duplicate headers in the output
+
+If the same table is split across multiple pages, combine the continuation into the same table only when the table structure clearly matches.
+
+Missing / unclear text:
+- It is very important to extract the exact text of the table. Pay careful attention to avoid mistakes.
+- If a cell value is unreadable or genuinely blank, return """".
+- Do not guess. If a row label is unreadable, return the best transcription only if legible; otherwise return """".
+- Never infer numbers from surrounding totals.
+
+Normalization rules:
+- Remove commas from numbers
+- Remove dollar signs
+- Preserve decimals, minus signs, and parentheses if printed
+- Remove commas from county/city names and column names
+- Keep all values as strings
+- Use """" for empty cells
+- Do not use null, NA, or placeholders
+
+Uniqueness rules:
+- Column names must be unique within a table
+- Row names must be unique within a table
+- If printed labels repeat and clearly refer to distinct rows/columns, disambiguate minimally by appending a short printed qualifier rather than inventing content
+
+{additional_instructions}
+
+Return only valid JSON matching the schema.","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to geographic units such as counties or cities, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows inside an otherwise eligible county/city table
+- tables with no county/city rows
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value.
+  - len(column_names) must equal N + 1
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE""
+
+Where:
+- Field = the substantive quantity measured by the column (for example: automobiles, motor vehicles, trucks, trailers, population)
+- Type =
+  - ""Vehicle"" if the column is a count of vehicles (e.g. vehicles registered)
+  - ""Fee"" if the column is a monetary registration fee or revenue amount
+  - ""Other"" otherwise
+- Date must use one of these formats only:
+  1. YYYY
+  2. MM/DD/YYYY to MM/DD/YYYY
+  3. YYYY (XX months)
+  4. Total
+
+Where Date should be “Total” if it refers to the sum over several listed time periods.
+
+Determine Field, Type, and Date using the printed column headers, spanner headers, subheaders, and table title.
+If a column has multiple header rows, merge them into a single standardized header.
+If the date cannot be determined reliably from the page, use the best explicit date stated in the table title or headers. Do not infer a more specific date than is printed.","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to time units such as years, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows/columns inside an otherwise eligible county/city table
+- tables with no county/city columns
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(data) must equal M
+  - every row in data must have length N.  You must verify that each row has the same number of cells, each with one value.
+  - len(column_names) must equal N + 1
+- column_names[0] must be “Date” whenever the leftmost column contains the year orother time unit information
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY”
+
+Where:
+- Field = the substantive quantity measured by the column (for example: automobiles, motor vehicles, trucks, trailers, population)
+- Type =
+  - ""Vehicle"" if the column is a count of vehicles (e.g. vehicles registered)
+  - ""Fee"" if the column is a monetary registration fee or revenue amount
+  - ""Other"" otherwise
+- Geography =  the geographical area to which the column refers to, which could be a county, city or state
+
+Determine Field, Type, and Geography using the printed column headers, spanner headers, subheaders, and table title.
+If a column has multiple header rows, merge them into a single standardized header.
+If the geography cannot be determined reliably from the page, use the best explicit geography stated in the table title or headers. Do not infer a more specific geography than is printed.
+","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a python dictionary where every column in Assess is assigned a corresponding column in True. Don't output any other text.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
+gemini5,gemini,gemini-3.1-pro-preview,"You are extracting historical statistical tables from scanned images for academic research.
+
+Your task is to find and extract ONLY tables that report county-level or city-level vehicle registration data from {state}.
+
+Attached is {page_count} from a historical document from {state}.
+
+Return JSON matching the provided schema exactly.
+
+{format_instructions}
+
+Wrapped-table rule:
+Some tables are wrapped to save space by repeating the same block of columns side-by-side, for example:
+""County | Vehicles | County | Vehicles""
+If this occurs, unwrap the table:
+- treat each repeated block as the same schema
+- append the rows from later blocks underneath the first block
+- produce one long table with one set of column_names
+- do not duplicate headers in the output
+
+If the same table is split across multiple pages, combine the continuation into the same table only when the table structure clearly matches.
+
+Missing / unclear text:
+- It is very important to extract the exact text of the table. Pay careful attention to avoid mistakes.
+- If a cell value is unreadable or genuinely blank, return """".
+- Do not guess. If a row label is unreadable, return the best transcription only if legible; otherwise return """".
+- Never infer numbers from surrounding totals.
+
+Normalization rules:
+- Remove commas from numbers
+- Remove dollar signs
+- Preserve decimals, minus signs, and parentheses if printed
+- Remove commas from county/city names and column names
+- Keep all values as strings
+- Use """" for empty cells
+- Do not use null, NA, or placeholders
+
+Uniqueness rules:
+- Column names must be unique within a table
+- Row names must be unique within a table
+- If printed labels repeat and clearly refer to distinct rows/columns, disambiguate minimally by appending a short printed qualifier rather than inventing content
+
+{additional_instructions}
+
+Return only valid JSON matching the schema.","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to geographic units such as counties or cities, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows inside an otherwise eligible county/city table
+- tables with no county/city rows
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value. You
+  - len(column_names) must equal N + 1
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the geographic column, use exactly: Geography
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: the substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue
+
+Type:
+  - ""Vehicle"" for vehicle counts or vehicle registration counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Date must use one of these formats only:
+  1. YYYY
+  2. MM/DD/YYYY to MM/DD/YYYY
+  3. YYYY (XX months)
+  4. Total
+
+Date should be “Total” if it refers to the sum over several listed time periods.
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to time units such as years, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows/columns inside an otherwise eligible county/city table
+- tables with no county/city columns
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(data) must equal M
+  - every row in data must have length N.  You must verify that each row has the same number of cells, each with one value.
+  - len(column_names) must equal N + 1
+- column_names[0] must be “Date” whenever the leftmost column contains the year orother time unit information
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-date column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the date column, use exactly: Date
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: the substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue
+
+Type:
+  - ""Vehicle"" for vehicle counts or vehicle registration counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Geography: the geographical area to which the column refers to, which could be a county, city or state
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values
+","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a python dictionary where every column in Assess is assigned a corresponding column in True. Don't output any other text.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nMultiple columns in Assess may be assigned the same label in True.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
+gemini6,gemini,gemini-3.1-pro-preview,"You are extracting historical statistical tables from scanned images for academic research.
+
+Your task is to find and extract ONLY tables that report county-level or city-level vehicle registration data from {state}.
+
+Attached is {page_count} from a historical document from {state}.
+
+Return JSON matching the provided schema exactly.
+
+{format_instructions}
+
+Wrapped-table rule:
+Some tables are wrapped to save space by repeating the same block of columns side-by-side, for example:
+""County | Vehicles | County | Vehicles""
+If this occurs, unwrap the table:
+- treat each repeated block as the same schema
+- append the rows from later blocks underneath the first block
+- produce one long table with one set of column_names
+- do not duplicate headers in the output
+
+If the same table is split across multiple pages, combine the continuation into the same table only when the table structure clearly matches.
+
+Missing / unclear text:
+- It is very important to extract the exact text of the table. Pay careful attention to avoid mistakes.
+- If a cell value is unreadable or genuinely blank, return """".
+- Do not guess. If a row label is unreadable, return the best transcription only if legible; otherwise return """".
+- Never infer numbers from surrounding totals.
+
+Normalization rules:
+- Remove commas from numbers
+- Remove dollar signs
+- Preserve decimals, minus signs, and parentheses if printed
+- Remove commas from county/city names and column names
+- Keep all values as strings
+- Use """" for empty cells
+- Do not use null, NA, or placeholders
+
+Uniqueness rules:
+- Column names must be unique within a table
+- Row names must be unique within a table
+- If printed labels repeat and clearly refer to distinct rows/columns, disambiguate minimally by appending a short printed qualifier rather than inventing content
+
+{additional_instructions}
+
+Return only valid JSON matching the schema.","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to geographic units such as counties or cities, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows inside an otherwise eligible county/city table
+- tables with no county/city rows
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(column_names) must equal N + 1
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value. You must verify that each row has length one less than column_names. You must verify that the length of data is the same as the length of row_names.
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the geographic column, use exactly: Geography
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: the substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue
+
+Type:
+  - ""Vehicle"" for vehicle counts or vehicle registration counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Date must use one of these formats only:
+  1. YYYY
+  2. MM/DD/YYYY to MM/DD/YYYY
+  3. YYYY (XX months)
+  4. Total
+
+Date should be “Total” if it refers to the sum over several listed time periods.
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to time units such as years, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows/columns inside an otherwise eligible county/city table
+- tables with no county/city columns
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(column_names) must equal N + 1
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value. You must verify that each row has length one less than column_names. You must verify that the length of data is the same as the length of row_names.
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-date column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the date column, use exactly: Date
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: The substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue. This should be determined based on the column header as well as any relevant information in the table title. Do not include the geography as part of the field.
+
+Type:
+  - ""Vehicle""  for vehicle counts, vehicle registration counts, or vehicle-owner counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Geography: the geographical area to which the column refers to, which could be a county, city or state
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values
+","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a Python dictionary where every column in Assess is assigned a corresponding column in True.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nEach column in True may only appear in Assess once.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc. You MUST return only a Python dictionary and no other text.\nExample Output: {{""Passenger Cars"":""Automobiles""}}.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
+gemini6.1,gemini,gemini-3.1-pro-preview,"You are extracting historical statistical tables from scanned images for academic research.
+
+Your task is to find and extract ONLY tables that report county-level or city-level vehicle registration data from {state}.
+
+Attached is {page_count} from a historical document from {state}.
+
+Return JSON matching the provided schema exactly.
+
+{format_instructions}
+
+Wrapped-table rule:
+Some tables are wrapped to save space by repeating the same block of columns side-by-side, for example:
+""County | Vehicles | County | Vehicles""
+If this occurs, unwrap the table:
+- treat each repeated block as the same schema
+- append the rows from later blocks underneath the first block
+- produce one long table with one set of column_names
+- do not duplicate headers in the output
+
+If the same table is split across multiple pages, combine the continuation into the same table only when the table structure clearly matches.
+
+Missing / unclear text:
+- It is very important to extract the exact text of the table. Pay careful attention to avoid mistakes.
+- If a cell value is unreadable or genuinely blank, return """".
+- Do not guess. If a row label is unreadable, return the best transcription only if legible; otherwise return """".
+- Never infer numbers from surrounding totals.
+
+Normalization rules:
+- Remove commas from numbers
+- Remove dollar signs
+- Preserve decimals, minus signs, and parentheses if printed
+- Remove commas from county/city names and column names
+- Keep all values as strings
+- Use """" for empty cells
+- Do not use null, NA, or placeholders
+
+Uniqueness rules:
+- Column names must be unique within a table
+- Row names must be unique within a table
+- If printed labels repeat and clearly refer to distinct rows/columns, disambiguate minimally by appending a short printed qualifier rather than inventing content
+
+{additional_instructions}
+
+Return only valid JSON matching the schema.","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to geographic units such as counties or cities, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows inside an otherwise eligible county/city table
+- tables with no county/city rows
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(column_names) must equal N + 1
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value. You must verify that each row has length one less than column_names. You must verify that the length of data is the same as the length of row_names.
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the geographic column, use exactly: Geography
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: the substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue
+
+Type:
+  - ""Vehicle"" for vehicle counts or vehicle registration counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Date must use one of these formats only:
+  1. YYYY
+  2. MM/DD/YYYY to MM/DD/YYYY
+  3. YYYY (XX months)
+  4. Total
+
+Date should be “Total” if it refers to the sum over several listed time periods.
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to time units such as years, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows/columns inside an otherwise eligible county/city table
+- tables with no county/city columns
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(column_names) must equal N + 1
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value. You must verify that each row has length one less than column_names. You must verify that the length of data is the same as the length of row_names.
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-date column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the date column, use exactly: Date
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: The substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue. This should be determined based on the column header as well as any relevant information in the table title. Do not include the geography as part of the field.
+
+Type:
+  - ""Vehicle""  for vehicle counts, vehicle registration counts, or vehicle-owner counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Geography: the geographical area to which the column refers to, which could be a county, city or state
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values
+","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a Python dictionary where every column in Assess is assigned a corresponding column in True.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nEach column in True may only appear in Assess once.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc. You MUST return only a Python dictionary and no other text.\nExample Output: {{""Passenger Cars"":""Automobiles""}}.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
+gemini_update,gemini,gemini-3.1-pro-preview,"You are extracting historical statistical tables from scanned images for academic research.
+
+Your task is to find and extract ONLY tables that report county-level or city-level vehicle registration data from {state}.
+
+Attached is {page_count} from a historical document from {state}.
+
+Return JSON matching the provided schema exactly.
+
+{format_instructions}
+
+Wrapped-table rule:
+Some tables are wrapped to save space by repeating the same block of columns side-by-side, for example:
+""County | Vehicles | County | Vehicles""
+If this occurs, unwrap the table:
+- treat each repeated block as the same schema
+- append the rows from later blocks underneath the first block
+- produce one long table with one set of column_names
+- do not duplicate headers in the output
+
+If the same table is split across multiple pages, combine the continuation into the same table only when the table structure clearly matches.
+
+Missing / unclear text:
+- It is very important to extract the exact text of the table. Pay careful attention to avoid mistakes.
+- If a cell value is unreadable or genuinely blank, return """".
+- Do not guess. If a row label is unreadable, return the best transcription only if legible; otherwise return """".
+- Never infer numbers from surrounding totals.
+
+Normalization rules:
+- Remove commas from numbers
+- Remove dollar signs and superscripts referring to footnotes from numeric cells
+- Preserve decimals, minus signs, and parentheses if printed
+- Remove commas from county/city names and column names
+- Keep all values as strings
+- Use """" for empty cells
+- Do not use null, NA, or placeholders
+
+Uniqueness rules:
+- Column names must be unique within a table
+- Row names must be unique within a table
+- If printed labels repeat and clearly refer to distinct rows/columns, disambiguate minimally by appending a short printed qualifier rather than inventing content
+
+{additional_instructions}
+
+Return only valid JSON matching the schema.","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to geographic units such as counties or cities, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows inside an otherwise eligible county/city table
+- tables with no county/city rows
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(data) must equal M
+  - every row in data must have length N. You must verify that each row has the same number of cells, each with one value.
+  - len(column_names) must equal N + 1
+- column_names[0] must be ""Geography"" whenever the leftmost column contains counties, cities, or other geographic unit names
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the geographic column, use exactly: Geography
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: The substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue. This should be determined based on the column header as well as any relevant information in the table title. Do not include the date as part of the field.
+
+Type:
+  - ""Vehicle"" for vehicle counts, vehicle registration counts, or vehicle-owner counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Date must use one of these formats only:
+  1. YYYY
+  2. MM/DD/YYYY to MM/DD/YYYY
+  3. YYYY (XX months)
+  4. Total
+
+Date should be “Total” if it refers to the sum over several listed time periods. Date should be formatted as YYYY (XX months) if the column does not refer to a full year. For example, some of the data refers only to 9 or 11 months.
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to time units such as years, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows/columns inside an otherwise eligible county/city table
+- tables with no county/city columns
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- column_names: list of all column headers, INCLUDING the leftmost row-label column
+- row_names: list of row labels, one per data row, EXCLUDING header rows
+- data: rectangular 2D list of strings containing the table body values, EXCLUDING the leftmost row-label column and topmost column-label column
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+- If there are M data rows and N data columns (excluding the row-label column and column-label row), then:
+  - len(row_names) must equal M
+  - len(data) must equal M
+  - every row in data must have length N.  You must verify that each row has the same number of cells, each with one value.
+  - len(column_names) must equal N + 1
+- column_names[0] must be “Date” whenever the leftmost column contains the year orother time unit information
+- row_names must appear in the same order as in the table
+- data must appear in the same row order and column order as in the table
+
+Header standardization:
+For every non-date column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the date column, use exactly: Date
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: The substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue. This should be determined based on the column header as well as any relevant information in the table title. Do not include the geography as part of the field.
+
+Type:
+  - ""Vehicle""  for vehicle counts, vehicle registration counts, or vehicle-owner counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Geography: the geographical area to which the column refers to, which could be a county, city or state
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values
+","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a python dictionary where every column in Assess is assigned a corresponding column in True. Don't output any other text.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nMultiple columns in Assess may be assigned the same label in True.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
+ablation1,gemini,gemini-3.1-pro-preview,"You are extracting historical statistical tables from scanned images for academic research.
+
+Your task is to find and extract ONLY tables that report county-level or city-level vehicle registration data from {state}.
+
+Attached is {page_count} from a historical document from {state}.
+
+Return JSON matching the provided schema exactly.
+
+{format_instructions}
+
+Wrapped-table rule:
+Some tables are wrapped to save space by repeating the same block of columns side-by-side, for example:
+""County | Vehicles | County | Vehicles""
+If this occurs, unwrap the table:
+- treat each repeated block as the same schema
+- append the rows from later blocks underneath the first block
+- produce one long table with one set of column_names
+- do not duplicate headers in the output
+
+If the same table is split across multiple pages, combine the continuation into the same table only when the table structure clearly matches.
+
+Missing / unclear text:
+- It is very important to extract the exact text of the table. Pay careful attention to avoid mistakes.
+- If a cell value is unreadable or genuinely blank, return """".
+- Do not guess. If a row label is unreadable, return the best transcription only if legible; otherwise return """".
+- Never infer numbers from surrounding totals.
+
+Normalization rules:
+- Remove commas from numbers
+- Remove dollar signs
+- Preserve decimals, minus signs, and parentheses if printed
+- Remove commas from county/city names and column names
+- Keep all values as strings
+- Use """" for empty cells
+- Do not use null, NA, or placeholders
+
+Uniqueness rules:
+- Column names must be unique within a table
+- Row names must be unique within a table
+- If printed labels repeat and clearly refer to distinct rows/columns, disambiguate minimally by appending a short printed qualifier rather than inventing content
+
+{additional_instructions}
+
+Return only valid JSON matching the schema.","
+
+Extraction target:
+Include a table ONLY if:
+1. the rows correspond to geographic units such as counties or cities, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows inside an otherwise eligible county/city table
+- tables with no county/city rows
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- table: a string containing the CSV-formatted table
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+* The CSV must have one header row.
+* The left-most column must have the header “Geography” whenever it contains counties, cities, or other geographic unit names
+* Every data row must have exactly the same number of columns as the header row.
+* Each cell must contain exactly one value.
+* Do not include separate header rows, repeated headers, subtotal labels, or continuation labels as data rows unless they are actual geographic observations.
+* Geographic rows must appear in the same order as in the printed table.
+* Data values must appear in the same row order and column order as in the printed table.
+* If multiple included tables are extracted, append them into one CSV using the same schema when possible.
+* If multiple included tables have different data columns, use the union of all columns and fill unavailable cells with """".
+
+Header standardization:
+For every non-geographic column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the geographic column, use exactly: Geography
+
+Determine each non-geographic header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: the substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue
+
+Type:
+  - ""Vehicle"" for vehicle counts or vehicle registration counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Date must use one of these formats only:
+  1. YYYY
+  2. MM/DD/YYYY to MM/DD/YYYY
+  3. YYYY (XX months)
+  4. Total
+
+Date should be “Total” if it refers to the sum over several listed time periods.
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values","Extraction target:
+Include a table ONLY if:
+1. the rows correspond to time units such as years, and
+2. at least one data column reports vehicle registrations or vehicle counts.
+
+Exclude:
+- state totals unless they appear as rows/columns inside an otherwise eligible county/city table
+- tables with no county/city columns
+- text outside tables
+- narrative summaries that are not structured tables
+
+For each included table, extract:
+- title: the table title as printed
+- table: a string containing the CSV-formatted table
+- footnotes: all footnotes associated with that table, or """" if none
+
+Required shape rules:
+* The CSV must have one header row.
+* The left-most column must have the header “Date” whenever it contains a year or date
+* Every data row must have exactly the same number of columns as the header row.
+* Each cell must contain exactly one value.
+* Do not include separate header rows, repeated headers, subtotal labels, or continuation labels as data rows unless they are actual geographic observations.
+* Data values must appear in the same row order and column order as in the printed table.
+* If multiple included tables are extracted, append them into one CSV using the same schema when possible.
+* If multiple included tables have different data columns, use the union of all columns and fill unavailable cells with """".
+
+Header standardization:
+For every non-date column, format the header exactly as:
+""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY; Field_Standardized: ENTER_STANDARDIZED_FIELD”
+
+For the date column, use exactly: Date
+
+Determine each non-date header using all printed header information relevant to that column, including:
+- The column label
+- Any spanner header above it
+- The table title if needed for context
+
+If a column header spans multiple printed header rows, merge them into one final normalized header.
+
+Header field definitions:
+
+Field: The substantive quantity measured by the column, such as automobiles, motor vehicles, trucks, trailers, buses, motorcycles, population, fees, or revenue. This should be determined based on the column header as well as any relevant information in the table title. Do not include the geography as part of the field.
+
+Type:
+  - ""Vehicle""  for vehicle counts, vehicle registration counts, or vehicle-owner counts
+  - ""Fee"" for monetary registration fees or revenue amounts
+  - ""Other"" otherwise
+
+Geography: the geographical area to which the column refers to, which could be a county, city or state
+
+Field_Standardized
+- Use nan if Type is not “Vehicle”
+- otherwise use exactly one of:
+1. Automobiles: motor vehicle primarily designed to transport passengers
+2. Trucks: motor vehicle primarily designed to transport equipment
+3. Buses: large motor vehicle for numerous passengers
+4. Automobiles and Trucks: includes both automobiles and trucks
+5. Automobiles and Buses: includes both automobiles and buses
+6. Trailers: vehicle designed to be towed
+7. Motorcycles
+8. Total Vehicles Registered: Total vehicles. Must include automobiles and trucks, as well as other vehicle categories.
+
+Standardization guidance:
+* Multiple columns may map to the same Field_Standardized (e.g. if there are multiple types of automobiles or trucks in one table)
+* Use nan if the vehicle column does not map reliably to one of the allowed standardized values","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a Python dictionary where every column in Assess is assigned a corresponding column in True.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nEach column in True may only appear in Assess once.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc. You MUST return only a Python dictionary and no other text.\nExample Output: {{""Passenger Cars"":""Automobiles""}}.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
+ablation2,gemini,gemini-3.1-pro-preview,"You are a researcher who carefully digitizes historical statistical tables of historical vehicle registration data. You look at scans from old books and put the tables into structured objects.
+
+Attached is {page_count} from a historical document from {state}.
+
+{format_instructions}
+
+Here are some other things to keep in mind for each table:
+-Don't make up numbers because those are very important for your research.
+-Remove commas from numbers in the tables, the county names and column names.
+-Remove dollar signs.
+-Don't add decimal points to the numbers.
+-Record all the empty cells as empty.
+-Output the whole table.
+-Empty rows in the image can be represented by multiple dots, encode them as a single blank space, don't add extra columns.
+-All rows have the same number of columns.
+-The headers can appear in multiple rows and some of the columns might have only some of the header rows. In that case, combine the header rows, starting with the top one, skipping the empty rows for a specific column.
+-All columns should have different names and all the rows should have different names.
+-Table Formatting Rule: First, check the headers of each table. IF a table is wrapped (meaning the columns repeat side-by-side to save space, like 'County | Vehicles | County | Vehicles'), THEN unwrap it. Stack the data from the repeating columns underneath the first set to create a single, long table with only one set of headers. If the table does not repeat columns like this, process it normally.
+
+{additional_instructions}
+
+Return the extracted tables using the provided JSON format. Do not output any text outside the JSON object.
+
+The images to process are attached.","Please format the entries in column_names that do not refer to geographic levels, such as counties, as ""Field: ENTER_FIELD; Type: ENTER_TYPE; Date: ENTER_DATE"". The field should be the type of data that the column refers to (e.g. automobiles, trucks, population). The type should either be ""Vehicle"" if the column refers to a number of vehicles, ""Fee"" if the column refers to a dollar amount, and ""Other"" if the column refers to another amount. The date is the date to which the column refers to, and should be formatted in one of three ways: (1) if the column refers to a full calendar year, enter only the year formatted as YYYY, (2) if the column refers to a period between two dates, format it as ""MM/DD/YYYY to MM/DD/YYYY"", and (3) if the column refers to a number of months within a year, format it as ""YYYY (XX months)"", where YYYY is the year, and XX is the number of months in the year that the data refers to.
+
+Use the column headers in the table and the table title to determine the field, type and date for each entry in column_names. If the table has multiple headers for each column, make sure you merge them. If one of the columns refers to a geographic level, such as US counties or cities, relabel that column_names entry as ""Geography"".","Please format the entries in column_names that do not refer to the date as ""Field: ENTER_FIELD; Type: ENTER_TYPE; Geography: ENTER_GEOGRAPHY"". The field should by the type of data that the column refers to (e.g. automobiles, trucks, population). The type should either be ""Vehicle"" if the column refers to a number of vehicles,  ""Fee"" if the column refers to a dollar amount, and ""Other"" if the column refers to another amount. The geography is the geographical area to which the column refers to, which could be a county, city or state. Put the full name of the geographic area. 
+
+Use the column headers in the table and the table title to determine the field, type and geography for each entry in column_names. If the table has multiple headers for each column, make sure you merge them. If the first column refers to US counties, label that column_names entry ""Counties"".  If one of the columns refers to a date, the corresponding column_names entry should be titled ""Date"" and the corresponding date values in row_names or data should be formatted in one of three ways: (1) if the row refers to a full calendar year, enter only the year formatted as YYYY, (2) if the row refers to a period between two dates, format it as ""MM/DD/YYYY to MM/DD/YYYY"", and (3) if the row refers to a number of months within a year, format it as ""YYYY (XX months)"", where YYYY is the year, and XX is the number of months in the year that the data refers to.","You are a researcher aligning the column names of OCR'd tables with column names processed by humans. You will be given two lists of column names: Assess and True. Please output a Python dictionary where every column in Assess is assigned a corresponding column in True.\n\nHere are some things you should know:\n\nThere might be columns in Assess that are not in True and there might be columns in True that are not in Assess. In that case, assign NoCorrespondingColumnX to that column, where X is the number of column with that label.\n\nEach column in True may only appear in Assess once.\n\nThe matches are not always textually very similar. For example, Automobiles are often recorded as ""Cars"", ""Passenger Cars"", ""Owners"", ""Pleasure Cars"" etc. You MUST return only a Python dictionary and no other text.\nExample Output: {{""Passenger Cars"":""Automobiles""}}.\n\nAssess: {cols_yhat}\n\nTrue: {cols_y}\n",You are a researcher aligning the county names of OCR'd tables with county names processed by humans. You will be given two lists of counties names: Assess and True. Please output a python dictionary where every county in Assess is assigned a corresponding county in True. Don't output any other text.\n\nHere are some things you should know:\n- Every county in True can appear in Assess only once.\n- Assign None to the county in Assess if it's not in True.\n\n Assess: {str_counties_yhat}\n\nTrue: {str_counties_y}\n
