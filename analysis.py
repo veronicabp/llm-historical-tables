@@ -1,7 +1,7 @@
 # %%
 import argparse
 
-from compare_with_state_totals import compare_state_totals
+from src.evaluate.compare_with_state_totals import compare_state_totals
 from src.evaluate.finalize import get_state_totals
 from src.libs import *
 from src.utils import *
