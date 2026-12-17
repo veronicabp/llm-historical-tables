@@ -336,8 +336,8 @@ def count_valid_yhat_tables(folder_path, df_to_process):
     return num_valid
 
 
-def format_table_value(value):
-    return "--" if pd.isna(value) else f"{value:,.2f}"
+def format_table_value(value, decimals=2):
+    return "--" if pd.isna(value) else f"{value:,.{decimals}f}"
 
 
 def render_metrics_table(metrics, group_starts=(), indent=(), percent_rows=()):
@@ -348,8 +348,10 @@ def render_metrics_table(metrics, group_starts=(), indent=(), percent_rows=()):
         prefix = r"\quad " if label in indent else ""
         suffix = r"\%" if label in percent_rows else ""
         latex_label = label.replace("%", r"\%")
+        decimals = 0 if label in (r"Num.\ of Cells", r"Num.\ of Tables") else 2
         lines.append(
-            f"{prefix}{latex_label} & {format_table_value(value)}{suffix}" + r" \\"
+            f"{prefix}{latex_label} & {format_table_value(value, decimals)}{suffix}"
+            + r" \\"
         )
     lines.extend([r"\bottomrule", r"\end{tabular}"])
     return "\n".join(lines) + "\n"
